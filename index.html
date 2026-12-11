@@ -1,0 +1,948 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taza Estructural Octet Truss 3D - Análisis de Carga</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 y OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      overflow: hidden;
+      background-color: #070b14;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Contenedor del lienzo 3D -->
+  <div id="canvas-container"></div>
+
+  <!-- Cabecera técnica superior izquierda -->
+  <header class="fixed top-4 left-4 z-10 max-w-sm pointer-events-none">
+    <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl pointer-events-auto">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+          Taza Estructural Octet Truss
+        </h1>
+        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-500/30">
+          3 Capas + Asa Reticulada
+        </span>
+      </div>
+      <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+        Núcleo celular cilíndrico de <strong>3 pisos</strong> (32 × 3 × 12 celdas), labio superior ergonómico redondeado y asa triangulada anclada a los nodos externos.
+      </p>
+    </div>
+  </header>
+
+  <!-- Botón de controles en móviles -->
+  <button
+    id="toggle-ui-btn"
+    class="fixed top-4 right-4 z-20 sm:hidden bg-slate-900/90 backdrop-blur-md border border-slate-700 text-slate-100 p-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-1.5"
+  >
+    <span>Laboratorio</span>
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+    </svg>
+  </button>
+
+  <!-- Panel lateral de controles de ingeniería -->
+  <aside
+    id="controls-panel"
+    class="fixed top-16 sm:top-4 right-4 z-10 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] overflow-y-auto custom-scroll bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl transition-all duration-200 hidden sm:block"
+  >
+    <!-- Selector de Material -->
+    <div class="mb-4">
+      <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+        Material de Fabricación 3D
+      </label>
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950/70 p-1.5 rounded-xl border border-slate-800">
+        <button
+          data-mat="pla"
+          class="mat-btn py-2 px-3 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow text-center"
+        >
+          PLA (Prototipo)
+        </button>
+        <button
+          data-mat="nylon"
+          class="mat-btn py-2 px-3 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-all text-center"
+        >
+          Nailon PA12
+        </button>
+      </div>
+      <p id="mat-desc" class="text-[11px] text-slate-400 mt-1.5 leading-snug">
+        Rígido y económico (~50 MPa límite elástico). Ideal para validar geometría; ablanda a >55 °C.
+      </p>
+    </div>
+
+    <!-- Simulador de Carga Vertical (kg) -->
+    <div class="mb-4 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+      <div class="flex justify-between items-center mb-1.5">
+        <label for="load-slider" class="text-xs font-semibold text-slate-200">
+          Carga Vertical (Compresión)
+        </label>
+        <span id="load-value" class="text-xs font-mono font-bold text-sky-400">0 kg</span>
+      </div>
+      <input
+        id="load-slider"
+        type="range"
+        min="0"
+        max="350"
+        step="5"
+        value="0"
+        class="w-full"
+      />
+      <!-- Escala de mapa de calor -->
+      <div class="mt-2.5">
+        <div class="h-2 w-full rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 via-yellow-400 to-rose-500"></div>
+        <div class="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
+          <span>0% Tensión</span>
+          <span>50% Elástico</span>
+          <span>100% Límite</span>
+        </div>
+      </div>
+      <!-- Botones rápidos de prueba de carga -->
+      <div class="grid grid-cols-3 gap-1.5 mt-2.5">
+        <button data-preset="0" class="preset-load-btn py-1 px-2 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+          Reposo (0 kg)
+        </button>
+        <button data-preset="85" class="preset-load-btn py-1 px-2 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+          Persona (85 kg)
+        </button>
+        <button data-preset="260" class="preset-load-btn py-1 px-2 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700">
+          Extremo (260 kg)
+        </button>
+      </div>
+    </div>
+
+    <!-- Vista de Corte Transversal -->
+    <div class="mb-4 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+      <div class="flex justify-between items-center mb-1.5">
+        <label for="clip-slider" class="text-xs font-semibold text-slate-200">
+          Corte Transversal (Sección)
+        </label>
+        <span id="clip-value" class="text-xs font-mono font-semibold text-amber-400">Completa</span>
+      </div>
+      <input
+        id="clip-slider"
+        type="range"
+        min="0"
+        max="100"
+        value="0"
+        class="w-full"
+      />
+      <p class="text-[11px] text-slate-400 mt-1.5">
+        Secciona la taza para inspeccionar el vaso interior estanco, los 3 pisos de celdas y el anclaje del asa.
+      </p>
+    </div>
+
+    <!-- Capas visibles -->
+    <div class="mb-4 space-y-2">
+      <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+        Componentes Estructurales
+      </span>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="text-xs font-medium text-slate-200">Vaso interior estanco + Labio</span>
+        <input id="toggle-liner" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="text-xs font-medium text-slate-200">Celosía Octet Truss (3 pisos)</span>
+        <input id="toggle-lattice" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="text-xs font-medium text-slate-200">Asa ergonómica triangulada</span>
+        <input id="toggle-handle" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded cursor-pointer" />
+      </label>
+    </div>
+
+    <!-- Botones de cámara -->
+    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+      <button
+        id="auto-rotate-btn"
+        class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition flex items-center justify-center gap-1.5"
+      >
+        <span id="rotate-indicator" class="w-2 h-2 rounded-full bg-slate-600"></span>
+        <span>Auto-rotar</span>
+      </button>
+      <button
+        id="reset-camera-btn"
+        class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+      >
+        Centrar vista
+      </button>
+    </div>
+  </aside>
+
+  <!-- Telemetría de Resistencia Estructural Inferior -->
+  <footer class="fixed bottom-4 left-4 right-4 sm:right-auto z-10 pointer-events-none">
+    <div class="bg-slate-900/90 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-3 shadow-2xl pointer-events-auto">
+      <div class="grid grid-cols-4 gap-3 sm:gap-6 text-center">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Carga Máx. Segura</div>
+          <div id="stat-max-load" class="text-sm sm:text-base font-bold text-emerald-400 font-mono">~215 kg</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Factor Seguridad</div>
+          <div id="stat-fos" class="text-sm sm:text-base font-bold text-sky-400 font-mono">∞ (Reposo)</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Compresión</div>
+          <div id="stat-deflection" class="text-sm sm:text-base font-bold text-white font-mono">0.00 mm</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Peso / Masa</div>
+          <div id="stat-weight" class="text-sm sm:text-base font-bold text-amber-300 font-mono">128 g</div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * SIMULADOR 3D TAZA ESTRUCTURAL OCTET TRUSS CON ASA RETICULADA Y ANÁLISIS DE CARGA
+     *
+     * Dimensiones reales modeladas (en unidades 3D donde 1 unidad = 10 mm):
+     *  - Radio interior vaso: 3.6 (36 mm -> diámetro interior 72 mm)
+     *  - Altura total: 9.6 (96 mm)
+     *  - Pared interior estanca + base: 0.14 (1.4 mm)
+     *  - Espesor núcleo celular Octet Truss (3 capas radiales): 1.2 (12 mm, 3 pisos de 4 mm)
+     *  - Radio exterior total del cuerpo: 4.94 (49.4 mm -> diámetro exterior ~98.8 mm)
+     *  - Labio superior ergonómico redondeado (toroide integrado + transición suave)
+     *  - Asa lateral ergonómica triangulada (3 capas reticuladas ancladas a los nodos de la celosía)
+     */
+
+    let scene, camera, renderer, controls;
+    let mugGroup, linerGroup, latticeInstancedMesh, handleInstancedMesh, nodeInstancedMesh;
+    let loadPlateMesh;
+    let clippingPlane;
+
+    // Datos de barras para mapa de calor y deformación en tiempo real
+    let latticeStruts = []; // { p1, p2, baseCenter, layerRatio, heightRatio, isHandleZone }
+    let handleStruts = [];  // { p1, p2, baseCenter, stressWeight }
+    let nodePoints = [];    // { pos, isHandle, stressWeight }
+
+    // Estado de simulación
+    let currentMaterial = 'pla'; // 'pla' | 'nylon'
+    let currentLoadKg = 0;
+    let currentClipPercent = 0;
+    let isAutoRotating = false;
+
+    const MATERIALS = {
+      pla: {
+        name: 'PLA (Poliácido Láctico)',
+        yieldMPa: 50,
+        modulusGPa: 3.5,
+        density: 1.24,
+        maxSafeKg: 215,
+        massGrams: 128,
+        desc: 'Rígido y económico (~50 MPa límite elástico). Soporta ~215 kg en frío; ablanda a >55 °C.',
+        linerColor: 0x1e293b
+      },
+      nylon: {
+        name: 'Nailon PA12 (Poliamida)',
+        yieldMPa: 48,
+        modulusGPa: 1.7,
+        density: 1.01,
+        maxSafeKg: 285, // Mayor tenacidad y absorción sin fractura frágil
+        massGrams: 104,
+        desc: 'Ultra tenaz y flexible (~285 kg sin fractura frágil). Resiste agua hirviendo y caídas.',
+        linerColor: 0x0f172a
+      }
+    };
+
+    // Parámetros geométricos de la taza (1 unidad = 10 mm)
+    const GEOM = {
+      rInt: 3.6,
+      wallThickness: 0.14,
+      coreThickness: 1.20,
+      height: 9.6,
+      circCells: 32,
+      radLayers: 3,
+      vertCells: 12,
+      strutRadius: 0.062 // 1.24 mm diámetro real de barra
+    };
+
+    /**
+     * Mapeo conforme cilíndrico (u, v, w) -> (x, y, z) en Three.js (Y es vertical)
+     */
+    function mapCylindrical(u, v, w) {
+      const theta = u * Math.PI * 2;
+      const rStart = GEOM.rInt + GEOM.wallThickness - 0.02;
+      const r = rStart + v * GEOM.coreThickness;
+      const yStart = GEOM.wallThickness;
+      const yEnd = GEOM.height - 0.32;
+      const y = yStart + w * (yEnd - yStart);
+      return new THREE.Vector3(r * Math.cos(theta), y, r * Math.sin(theta));
+    }
+
+    /**
+     * Mapeo curvo para el asa lateral ergonómica triangulada (en el plano +X, Y)
+     * uH: [0..1] recorrido a lo largo de la curva del asa (desde anclaje superior hasta inferior)
+     * vH: [-1..1] ancho transversal (en Z)
+     * wH: [-1..1] espesor radial del asa
+     */
+    function mapHandle(uH, vH, wH) {
+      const rOuter = GEOM.rInt + GEOM.wallThickness + GEOM.coreThickness;
+      const yTop = GEOM.height - 1.55;
+      const yBot = 1.75;
+      const yMid = (yTop + yBot) * 0.5;
+      const halfSpanY = (yTop - yBot) * 0.5;
+
+      // Curva ergonómica en forma de D suavizada que sale de los nodos de la pared
+      const angle = (1 - uH) * Math.PI; // 0 arriba, PI abajo
+      const y = yMid + Math.cos(angle) * halfSpanY;
+
+      // Proyección radial hacia +X (máximo vuelo de 3.4 unidades = 34 mm para 3-4 dedos)
+      const reach = Math.sin(angle);
+      const radialOut = rOuter - 0.15 + Math.pow(reach, 0.82) * 3.35;
+
+      // Sección reticulada del asa: ancho 1.45 (14.5 mm) y canto 1.15 (11.5 mm)
+      const widthZ = 0.72 * (1 - 0.15 * reach);
+      const thickR = 0.58;
+
+      const x = radialOut + wH * thickR * (0.4 + 0.6 * reach);
+      const z = vH * widthZ;
+
+      return new THREE.Vector3(x, y, z);
+    }
+
+    /**
+     * Construye toda la geometría estructural de la taza
+     */
+    function buildStructuralMug() {
+      mugGroup = new THREE.Group();
+      // Centrar verticalmente la taza en la escena
+      mugGroup.position.y = -GEOM.height * 0.5;
+      scene.add(mugGroup);
+
+      // 1. Vaso interior estanco + Base sólida + Labio superior ergonómico redondeado
+      linerGroup = new THREE.Group();
+      mugGroup.add(linerGroup);
+
+      const linerMat = new THREE.MeshStandardMaterial({
+        color: MATERIALS[currentMaterial].linerColor,
+        roughness: 0.35,
+        metalness: 0.15,
+        clippingPlanes: [clippingPlane],
+        clipShadows: true,
+        side: THREE.DoubleSide
+      });
+
+      // Perfil de revolución (LatheGeometry) para el vaso interior, base y labio superior ergonómico
+      const rOut = GEOM.rInt + GEOM.wallThickness + GEOM.coreThickness;
+      const lathePoints = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(rOut, 0.0),
+        new THREE.Vector2(rOut, GEOM.wallThickness + 0.15),
+        new THREE.Vector2(GEOM.rInt + GEOM.wallThickness, GEOM.wallThickness + 0.15),
+        new THREE.Vector2(GEOM.rInt + GEOM.wallThickness, GEOM.height - 0.35),
+        // Ensanchamiento suave hacia el labio superior ergonómico
+        new THREE.Vector2(rOut - 0.15, GEOM.height - 0.35),
+        new THREE.Vector2(rOut + 0.08, GEOM.height - 0.22),
+        new THREE.Vector2(rOut + 0.12, GEOM.height - 0.08),
+        // Borde superior redondeado para apoyar los labios cómodamente
+        new THREE.Vector2(rOut - 0.05, GEOM.height + 0.06),
+        new THREE.Vector2(GEOM.rInt + 0.35, GEOM.height + 0.08),
+        new THREE.Vector2(GEOM.rInt + 0.08, GEOM.height + 0.02),
+        new THREE.Vector2(GEOM.rInt, GEOM.height - 0.12),
+        // Pared interior lisa hasta el fondo
+        new THREE.Vector2(GEOM.rInt, GEOM.wallThickness),
+        new THREE.Vector2(0.0, GEOM.wallThickness)
+      ];
+
+      const linerGeo = new THREE.LatheGeometry(lathePoints, 96);
+      const linerMesh = new THREE.Mesh(linerGeo, linerMat);
+      linerGroup.add(linerMesh);
+
+      // 2. Generación de barras del núcleo celular Octet Truss (3 pisos curvados)
+      latticeStruts = [];
+      const nodeMap = new Map();
+
+      function registerNode(v, isHandle = false, stressWeight = 0.5) {
+        const key = `${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}`;
+        if (!nodeMap.has(key)) {
+          nodeMap.set(key, { pos: v.clone(), isHandle, stressWeight });
+        }
+      }
+
+      function addLatticeBar(a, b, layerRatio, heightRatio, isHandleZone) {
+        const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+        latticeStruts.push({
+          p1: a,
+          p2: b,
+          baseCenter: mid,
+          layerRatio,
+          heightRatio,
+          isHandleZone
+        });
+        registerNode(a, false, 0.4 + 0.4 * (1 - layerRatio));
+        registerNode(b, false, 0.4 + 0.4 * (1 - layerRatio));
+      }
+
+      const { circCells, radLayers, vertCells } = GEOM;
+
+      for (let i = 0; i < circCells; i++) {
+        const u0 = i / circCells;
+        const u1 = (i + 1) / circCells;
+        const um = (i + 0.5) / circCells;
+
+        // Detectar proximidad angular con el asa (ángulo 0 rad en +X)
+        const angCenter = um * Math.PI * 2;
+        const distAngle = Math.min(angCenter, Math.PI * 2 - angCenter);
+        const isHandleZone = distAngle < 0.38;
+
+        for (let j = 0; j < radLayers; j++) {
+          const v0 = j / radLayers;
+          const v1 = (j + 1) / radLayers;
+          const vm = (j + 0.5) / radLayers;
+          const layerRatio = vm;
+
+          for (let k = 0; k < vertCells; k++) {
+            const w0 = k / vertCells;
+            const w1 = (k + 1) / vertCells;
+            const wm = (k + 0.5) / vertCells;
+            const heightRatio = wm;
+
+            // Vértices de la celda curva
+            const p000 = mapCylindrical(u0, v0, w0);
+            const p100 = mapCylindrical(u1, v0, w0);
+            const p010 = mapCylindrical(u0, v1, w0);
+            const p110 = mapCylindrical(u1, v1, w0);
+            const p001 = mapCylindrical(u0, v0, w1);
+            const p101 = mapCylindrical(u1, v0, w1);
+            const p011 = mapCylindrical(u0, v1, w1);
+            const p111 = mapCylindrical(u1, v1, w1);
+
+            // Centros de cara para topología Octet Truss
+            const cBot = mapCylindrical(um, vm, w0);
+            const cTop = mapCylindrical(um, vm, w1);
+            const cIn  = mapCylindrical(um, v0, wm);
+            const cOut = mapCylindrical(um, v1, wm);
+            const cL   = mapCylindrical(u0, vm, wm);
+            const cR   = mapCylindrical(u1, vm, wm);
+
+            // Barras diagonales sin voladizos horizontales
+            addLatticeBar(p000, cIn, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p100, cIn, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p001, cIn, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p101, cIn, layerRatio, heightRatio, isHandleZone);
+
+            addLatticeBar(p010, cOut, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p110, cOut, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p011, cOut, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p111, cOut, layerRatio, heightRatio, isHandleZone);
+
+            addLatticeBar(p000, cL, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p010, cL, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p001, cL, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p011, cL, layerRatio, heightRatio, isHandleZone);
+
+            addLatticeBar(p100, cR, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p110, cR, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p101, cR, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(p111, cR, layerRatio, heightRatio, isHandleZone);
+
+            // Pirámides internas hacia bases superior e inferior
+            addLatticeBar(cIn, cBot, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cOut, cBot, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cL, cBot, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cR, cBot, layerRatio, heightRatio, isHandleZone);
+
+            addLatticeBar(cIn, cTop, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cOut, cTop, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cL, cTop, layerRatio, heightRatio, isHandleZone);
+            addLatticeBar(cR, cTop, layerRatio, heightRatio, isHandleZone);
+          }
+        }
+      }
+
+      // 3. Generación del Asa Ergonómica Reticulada (integrada en los nodos externos)
+      handleStruts = [];
+      const handleSteps = 14;
+
+      function addHandleBar(a, b, stressWeight) {
+        const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+        handleStruts.push({ p1: a, p2: b, baseCenter: mid, stressWeight });
+        registerNode(a, true, stressWeight);
+        registerNode(b, true, stressWeight);
+      }
+
+      for (let s = 0; s < handleSteps; s++) {
+        const u0 = s / handleSteps;
+        const u1 = (s + 1) / handleSteps;
+        const um = (s + 0.5) / handleSteps;
+
+        // Mayor concentración de esfuerzo en los empotramientos superior e inferior del asa
+        const anchorProximity = Math.abs(um - 0.5) * 2; // 1 en extremos, 0 en el centro
+        const sw = 0.45 + 0.55 * anchorProximity;
+
+        // 4 esquinas de la sección reticulada del asa
+        const a00 = mapHandle(u0, -1, -1);
+        const a10 = mapHandle(u0,  1, -1);
+        const a01 = mapHandle(u0, -1,  1);
+        const a11 = mapHandle(u0,  1,  1);
+
+        const b00 = mapHandle(u1, -1, -1);
+        const b10 = mapHandle(u1,  1, -1);
+        const b01 = mapHandle(u1, -1,  1);
+        const b11 = mapHandle(u1,  1,  1);
+
+        // Centro de celda del asa para triangulación espacial
+        const centerH = mapHandle(um, 0, 0);
+
+        // Cordones longitudinales principales
+        addHandleBar(a00, b00, sw);
+        addHandleBar(a10, b10, sw);
+        addHandleBar(a01, b01, sw);
+        addHandleBar(a11, b11, sw);
+
+        // Diagonales de celosía espacial del asa (máxima rigidez a flexión y torsión)
+        addHandleBar(a00, centerH, sw * 0.9);
+        addHandleBar(a10, centerH, sw * 0.9);
+        addHandleBar(a01, centerH, sw * 0.9);
+        addHandleBar(a11, centerH, sw * 0.9);
+
+        addHandleBar(b00, centerH, sw * 0.9);
+        addHandleBar(b10, centerH, sw * 0.9);
+        addHandleBar(b01, centerH, sw * 0.9);
+        addHandleBar(b11, centerH, sw * 0.9);
+
+        // Arriostramientos cruzados en caras
+        addHandleBar(a00, b10, sw * 0.8);
+        addHandleBar(a10, b00, sw * 0.8);
+        addHandleBar(a01, b11, sw * 0.8);
+        addHandleBar(a11, b01, sw * 0.8);
+      }
+
+      // Crear InstancedMesh para barras del núcleo (rendimiento fluido 60 FPS)
+      const cylGeo = new THREE.CylinderGeometry(GEOM.strutRadius, GEOM.strutRadius, 1, 7, 1);
+      const strutMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.32,
+        metalness: 0.45,
+        clippingPlanes: [clippingPlane],
+        clipShadows: true
+      });
+
+      latticeInstancedMesh = new THREE.InstancedMesh(cylGeo, strutMat, latticeStruts.length);
+      latticeInstancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mugGroup.add(latticeInstancedMesh);
+
+      // InstancedMesh para barras del asa (ligeramente más robustas: 1.45 mm)
+      const handleCylGeo = new THREE.CylinderGeometry(GEOM.strutRadius * 1.18, GEOM.strutRadius * 1.18, 1, 8, 1);
+      handleInstancedMesh = new THREE.InstancedMesh(handleCylGeo, strutMat, handleStruts.length);
+      handleInstancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mugGroup.add(handleInstancedMesh);
+
+      // InstancedMesh para nodos esféricos de unión
+      nodePoints = Array.from(nodeMap.values());
+      const sphereGeo = new THREE.SphereGeometry(GEOM.strutRadius * 1.32, 7, 7);
+      nodeInstancedMesh = new THREE.InstancedMesh(sphereGeo, strutMat, nodePoints.length);
+      nodeInstancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mugGroup.add(nodeInstancedMesh);
+
+      // Plato visual de compresión superior (aparece cuando carga > 0 kg)
+      const plateGeo = new THREE.CylinderGeometry(rOut + 0.4, rOut + 0.4, 0.18, 64);
+      const plateMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.25,
+        roughness: 0.2,
+        metalness: 0.8
+      });
+      loadPlateMesh = new THREE.Mesh(plateGeo, plateMat);
+      loadPlateMesh.position.y = GEOM.height + 0.17;
+      loadPlateMesh.visible = false;
+      mugGroup.add(loadPlateMesh);
+
+      // Actualizar matrices y colores iniciales
+      updateStructuralSimulation();
+    }
+
+    /**
+     * Calcula el color del mapa de calor según el ratio de tensión [0..1.2]
+     */
+    const tempColor = new THREE.Color();
+    function getStressColor(stressRatio) {
+      const t = Math.max(0, Math.min(1, stressRatio));
+      if (t < 0.25) {
+        // Cian técnico (reposo) -> Esmeralda (carga baja)
+        tempColor.setRGB(
+          0.15 * (1 - t * 4) + 0.06 * (t * 4),
+          0.75 * (1 - t * 4) + 0.85 * (t * 4),
+          0.95 * (1 - t * 4) + 0.55 * (t * 4)
+        );
+      } else if (t < 0.65) {
+        // Esmeralda -> Amarillo
+        const k = (t - 0.25) / 0.40;
+        tempColor.setRGB(
+          0.06 + 0.90 * k,
+          0.85,
+          0.55 * (1 - k)
+        );
+      } else {
+        // Amarillo -> Naranja -> Rojo crítico
+        const k = (t - 0.65) / 0.35;
+        tempColor.setRGB(
+          0.96,
+          0.85 * (1 - k * 0.82),
+          0.08 * k
+        );
+      }
+      return tempColor;
+    }
+
+    /**
+     * Actualiza deformación elástica, mapa de calor de tensiones y telemetría de resistencia
+     */
+    function updateStructuralSimulation() {
+      const matData = MATERIALS[currentMaterial];
+      const maxSafe = matData.maxSafeKg;
+      const loadRatio = currentLoadKg / maxSafe; // 1.0 = límite elástico
+
+      // Deformación visual exagerada x18 para apreciarla a simple vista, más compresión real en mm
+      const realDeflectionMm = (currentLoadKg / maxSafe) * (currentMaterial === 'pla' ? 0.42 : 0.86);
+      const visualSquash = Math.min(0.14, loadRatio * (currentMaterial === 'pla' ? 0.045 : 0.085));
+      const visualBulge = visualSquash * 0.35; // Efecto Poisson (ensanchamiento radial al comprimir)
+
+      const dummy = new THREE.Object3D();
+      const upVec = new THREE.Vector3(0, 1, 0);
+      const p1Def = new THREE.Vector3();
+      const p2Def = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      const mid = new THREE.Vector3();
+
+      function deformPoint(p, outVec) {
+        const hNorm = Math.max(0, Math.min(1, p.y / GEOM.height));
+        const radialScale = 1 + visualBulge * Math.sin(hNorm * Math.PI);
+        outVec.set(
+          p.x * radialScale,
+          p.y * (1 - visualSquash),
+          p.z * radialScale
+        );
+      }
+
+      // 1. Actualizar barras del núcleo Octet Truss
+      for (let i = 0; i < latticeStruts.length; i++) {
+        const s = latticeStruts[i];
+        deformPoint(s.p1, p1Def);
+        deformPoint(s.p2, p2Def);
+
+        dir.subVectors(p2Def, p1Def);
+        const len = dir.length();
+        mid.addVectors(p1Def, p2Def).multiplyScalar(0.5);
+
+        dummy.position.copy(mid);
+        dummy.quaternion.setFromUnitVectors(upVec, dir.normalize());
+        dummy.scale.set(1, len, 1);
+        dummy.updateMatrix();
+        latticeInstancedMesh.setMatrixAt(i, dummy.matrix);
+
+        // Distribución realista de tensiones: mayor en capa interior y zona de transición base/labio
+        const boundaryFactor = 1.0 + 0.25 * Math.pow(Math.abs(s.heightRatio - 0.5) * 2, 2);
+        const radialFactor = 1.15 - 0.25 * s.layerRatio;
+        const barStress = loadRatio * boundaryFactor * radialFactor;
+
+        latticeInstancedMesh.setColorAt(i, getStressColor(barStress));
+      }
+      latticeInstancedMesh.instanceMatrix.needsUpdate = true;
+      if (latticeInstancedMesh.instanceColor) latticeInstancedMesh.instanceColor.needsUpdate = true;
+
+      // 2. Actualizar barras del asa reticulada
+      for (let i = 0; i < handleStruts.length; i++) {
+        const s = handleStruts[i];
+        deformPoint(s.p1, p1Def);
+        deformPoint(s.p2, p2Def);
+
+        dir.subVectors(p2Def, p1Def);
+        const len = dir.length();
+        mid.addVectors(p1Def, p2Def).multiplyScalar(0.5);
+
+        dummy.position.copy(mid);
+        dummy.quaternion.setFromUnitVectors(upVec, dir.normalize());
+        dummy.scale.set(1, len, 1);
+        dummy.updateMatrix();
+        handleInstancedMesh.setMatrixAt(i, dummy.matrix);
+
+        // Bajo compresión superior, el asa trabaja parcialmente por acoplamiento elástico
+        const handleStress = loadRatio * 0.55 * s.stressWeight;
+        handleInstancedMesh.setColorAt(i, getStressColor(handleStress));
+      }
+      handleInstancedMesh.instanceMatrix.needsUpdate = true;
+      if (handleInstancedMesh.instanceColor) handleInstancedMesh.instanceColor.needsUpdate = true;
+
+      // 3. Actualizar nodos esféricos
+      for (let i = 0; i < nodePoints.length; i++) {
+        const n = nodePoints[i];
+        deformPoint(n.pos, p1Def);
+        dummy.position.copy(p1Def);
+        dummy.quaternion.identity();
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        nodeInstancedMesh.setMatrixAt(i, dummy.matrix);
+
+        const nodeStress = loadRatio * (n.isHandle ? 0.55 * n.stressWeight : 1.05);
+        nodeInstancedMesh.setColorAt(i, getStressColor(nodeStress));
+      }
+      nodeInstancedMesh.instanceMatrix.needsUpdate = true;
+      if (nodeInstancedMesh.instanceColor) nodeInstancedMesh.instanceColor.needsUpdate = true;
+
+      // 4. Escalar vaso interior y plato de carga
+      linerGroup.scale.set(1 + visualBulge * 0.5, 1 - visualSquash, 1 + visualBulge * 0.5);
+      if (currentLoadKg > 0) {
+        loadPlateMesh.visible = true;
+        loadPlateMesh.position.y = GEOM.height * (1 - visualSquash) + 0.17;
+        loadPlateMesh.material.color.copy(getStressColor(loadRatio));
+      } else {
+        loadPlateMesh.visible = false;
+      }
+
+      // 5. Actualizar panel de telemetría
+      document.getElementById('stat-max-load').textContent = `~${maxSafe} kg`;
+      document.getElementById('stat-weight').textContent = `${matData.massGrams} g`;
+      document.getElementById('stat-deflection').textContent = `${realDeflectionMm.toFixed(2)} mm`;
+
+      const fosEl = document.getElementById('stat-fos');
+      if (currentLoadKg === 0) {
+        fosEl.textContent = '∞ (Reposo)';
+        fosEl.className = 'text-sm sm:text-base font-bold text-sky-400 font-mono';
+      } else {
+        const fos = maxSafe / currentLoadKg;
+        fosEl.textContent = `${fos.toFixed(2)}x`;
+        if (fos >= 1.5) {
+          fosEl.className = 'text-sm sm:text-base font-bold text-emerald-400 font-mono';
+        } else if (fos >= 1.0) {
+          fosEl.className = 'text-sm sm:text-base font-bold text-amber-400 font-mono';
+        } else {
+          fosEl.textContent = `${fos.toFixed(2)}x (Fallo)`;
+          fosEl.className = 'text-sm sm:text-base font-bold text-rose-500 font-mono';
+        }
+      }
+    }
+
+    /**
+     * Inicializa la escena Three.js
+     */
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070b14);
+      scene.fog = new THREE.FogExp2(0x070b14, 0.022);
+
+      camera = new THREE.PerspectiveCamera(
+        42,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+      camera.position.set(11.5, 6.2, 13.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.localClippingEnabled = true;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.autoRotate = isAutoRotating;
+      controls.autoRotateSpeed = 1.2;
+      controls.minDistance = 6.0;
+      controls.maxDistance = 32.0;
+      controls.target.set(0.8, 0, 0);
+
+      // Plano de corte transversal (sección en Z)
+      clippingPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 10);
+
+      // Iluminación de laboratorio
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      keyLight.position.set(12, 18, 14);
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      fillLight.position.set(-14, 6, -10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.PointLight(0xfbbf24, 0.45);
+      rimLight.position.set(8, -10, 12);
+      scene.add(rimLight);
+
+      // Rejilla sutil de banco de pruebas inferior
+      const gridHelper = new THREE.GridHelper(24, 24, 0x1e293b, 0x0f172a);
+      gridHelper.position.y = -GEOM.height * 0.5 - 0.02;
+      scene.add(gridHelper);
+
+      buildStructuralMug();
+    }
+
+    /**
+     * Configura controles de interfaz
+     */
+    function setupUI() {
+      // Toggle menú móvil
+      const toggleUiBtn = document.getElementById('toggle-ui-btn');
+      const controlsPanel = document.getElementById('controls-panel');
+      toggleUiBtn.addEventListener('click', () => {
+        controlsPanel.classList.toggle('hidden');
+      });
+
+      // Selector de material (PLA vs Nailon PA12)
+      const matBtns = document.querySelectorAll('.mat-btn');
+      const matDesc = document.getElementById('mat-desc');
+      matBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          matBtns.forEach(b => {
+            b.classList.remove('bg-sky-600', 'text-white', 'shadow', 'font-semibold');
+            b.classList.add('text-slate-300', 'font-medium');
+          });
+          btn.classList.add('bg-sky-600', 'text-white', 'shadow', 'font-semibold');
+          btn.classList.remove('text-slate-300', 'font-medium');
+
+          currentMaterial = btn.dataset.mat;
+          matDesc.textContent = MATERIALS[currentMaterial].desc;
+          if (linerGroup && linerGroup.children[0]) {
+            linerGroup.children[0].material.color.setHex(MATERIALS[currentMaterial].linerColor);
+          }
+          updateStructuralSimulation();
+        });
+      });
+
+      // Deslizador de carga vertical
+      const loadSlider = document.getElementById('load-slider');
+      const loadValue = document.getElementById('load-value');
+      loadSlider.addEventListener('input', e => {
+        currentLoadKg = parseInt(e.target.value, 10);
+        loadValue.textContent = `${currentLoadKg} kg`;
+        updateStructuralSimulation();
+      });
+
+      // Presets de carga rápida
+      document.querySelectorAll('.preset-load-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentLoadKg = parseInt(btn.dataset.preset, 10);
+          loadSlider.value = currentLoadKg;
+          loadValue.textContent = `${currentLoadKg} kg`;
+          updateStructuralSimulation();
+        });
+      });
+
+      // Corte transversal (Clipping plane)
+      const clipSlider = document.getElementById('clip-slider');
+      const clipValue = document.getElementById('clip-value');
+      clipSlider.addEventListener('input', e => {
+        currentClipPercent = parseInt(e.target.value, 10);
+        if (currentClipPercent === 0) {
+          clippingPlane.constant = 10;
+          clipValue.textContent = 'Completa';
+        } else {
+          // De Z = +5.5 hasta Z = -4.5
+          const zCut = 5.5 - (currentClipPercent / 100) * 10.0;
+          clippingPlane.constant = zCut;
+          clipValue.textContent = `${currentClipPercent}% Corte`;
+        }
+      });
+
+      // Interruptores de visibilidad
+      document.getElementById('toggle-liner').addEventListener('change', e => {
+        linerGroup.visible = e.target.checked;
+      });
+      document.getElementById('toggle-lattice').addEventListener('change', e => {
+        latticeInstancedMesh.visible = e.target.checked;
+      });
+      document.getElementById('toggle-handle').addEventListener('change', e => {
+        handleInstancedMesh.visible = e.target.checked;
+      });
+
+      // Auto-rotar
+      const autoRotateBtn = document.getElementById('auto-rotate-btn');
+      const rotateIndicator = document.getElementById('rotate-indicator');
+      autoRotateBtn.addEventListener('click', () => {
+        isAutoRotating = !isAutoRotating;
+        controls.autoRotate = isAutoRotating;
+        rotateIndicator.classList.toggle('bg-sky-400', isAutoRotating);
+        rotateIndicator.classList.toggle('bg-slate-600', !isAutoRotating);
+      });
+
+      // Centrar cámara
+      document.getElementById('reset-camera-btn').addEventListener('click', () => {
+        controls.target.set(0.8, 0, 0);
+        camera.position.set(11.5, 6.2, 13.5);
+        controls.update();
+      });
+
+      // Adaptación responsiva al cambiar tamaño de pantalla
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      setupUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
+```
